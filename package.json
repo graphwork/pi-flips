@@ -1,0 +1,40 @@
+{
+  "name": "pi-flips",
+  "version": "0.1.0",
+  "description": "FLIP gate for pi-subagents: infer the instruction from a child's response, compare it to the real task, and escalate when the work drifted",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./core": "./src/flip.js"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "prompts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:live": "FLIP_LIVE=1 node --test test/live.test.mjs",
+    "probe": "node scripts/probe.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "peerDependencies": {
+    "pi-subagents": ">=0.87.0"
+  },
+  "peerDependenciesMeta": {
+    "pi-subagents": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,88 @@
+// Defaults and settings loading. Any field can be overridden from
+// `~/.pi/agent/settings.json` or `<project>/.pi/settings.json` under a top-level
+// `flip` key. The plugin never writes settings; `flip-calibrate` (later) is the
+// only thing that should, because thresholds are derived, not guessed.
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+export const DEFAULT_CONFIG = {
+  enabled: true,
+  agent: "worker",
+  worktree: false,
+  maxAttempts: 4,
+  // null means "inherit the agent/global model and thinking level".
+  doer: { model: null, thinking: null },
+  judge: {
+    agent: "flip-judge",
+    model: null,
+    thinking: "low",
+    k: 3,
+    maxK: 5,
+  },
+  verdict: {
+    // Calibrate this. 0.5 is a placeholder that will be too lenient for long
+    // instructions, where a concise reconstruction cannot recall every token.
+    threshold: 0.5,
+    // Below this F1 the response is about something else entirely.
+    offTaskFloor: 0.1,
+    // Scope creep is only diagnosed above this recall.
+    strongSideFloor: 0.6,
+    // Judge disagreement, as the sample standard deviation of F1.
+    maxSd: 0.15,
+    // Fraction of samples whose output could not be parsed at all.
+    maxFallbackRate: 0.34,
+  },
+  policy: {
+    maxRepairs: 2,
+    maxReruns: 1,
+    maxJudgeRetries: 1,
+  },
+  // A finding from probing lunaroute: the gateway reports cost 0 for every
+  // model, so the only thing token reuse buys is latency. Not used in the loop.
+  observeCaching: true,
+};
+
+function deepMerge(base, override) {
+  if (override === undefined || override === null) return base;
+  if (typeof base !== "object" || base === null || Array.isArray(base)) return override;
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    merged[key] = key in base ? deepMerge(base[key], value) : value;
+  }
+  return merged;
+}
+
+export function readSettingsFile(filePath) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+export function loadConfig(cwd = process.cwd()) {
+  const candidates = [
+    path.join(os.homedir(), ".pi", "agent", "settings.json"),
+    path.join(cwd, ".pi", "settings.json"),
+  ];
+  let config = DEFAULT_CONFIG;
+  for (const filePath of candidates) {
+    const settings = readSettingsFile(filePath);
+    if (settings && settings.flip) config = deepMerge(config, settings.flip);
+  }
+  return config;
+}
+
+export function validateConfig(config) {
+  const problems = [];
+  if (!config || typeof config !== "object") problems.push("config must be an object");
+  if (typeof config.agent !== "string" || config.agent.length === 0) problems.push("agent must be a non-empty string");
+  if (!Number.isInteger(config.maxAttempts) || config.maxAttempts < 1) problems.push("maxAttempts must be a positive integer");
+  if (!Number.isInteger(config.judge.k) || config.judge.k < 1) problems.push("judge.k must be a positive integer");
+  const threshold = config.verdict && config.verdict.threshold;
+  if (typeof threshold !== "number" || threshold < 0 || threshold > 1) problems.push("verdict.threshold must be between 0 and 1");
+  return problems;
+}
