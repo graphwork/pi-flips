@@ -14,7 +14,8 @@
     "index.js",
     "src",
     "prompts",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
@@ -36,5 +37,11 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "author": "Graphwork",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graphwork/pi-flips.git"
+  },
+  "homepage": "https://github.com/graphwork/pi-flips"
 }
