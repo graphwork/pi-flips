@@ -11,7 +11,6 @@ import {
   renderUserPrompt,
   assertNoLeak,
 } from "../src/prompts.js";
-import { FLIP_JUDGE_AGENT } from "../src/agent.js";
 
 const UPSTREAM_SHA256 = {
   // yikee/FLIP @ 1f1c235
@@ -41,11 +40,8 @@ test("user prompt carries the response and asks for JSON", () => {
   assert.ok(rendered.includes("INFERRED INSTRUCTION"));
 });
 
-test("judge agent uses the paper's system prompt verbatim", () => {
-  assert.equal(FLIP_JUDGE_AGENT.systemPrompt, FLIP_SYSTEM);
-  assert.equal(FLIP_JUDGE_AGENT.systemPromptMode, "replace");
-  assert.deepEqual(FLIP_JUDGE_AGENT.tools, []);
-});
+// The judge definition lives in agents/flip-judge.md; test/agent.test.mjs owns
+// the check that its system prompt is FLIP_SYSTEM verbatim.
 
 test("assertNoLeak catches the instruction, and tolerates short needles", () => {
   const instruction = "Refactor the cache lookup to use a Map keyed by tenant id and add an eviction test.";

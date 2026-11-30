@@ -73,7 +73,7 @@ test("a partial response is repaired, then passes", async () => {
     doer: [PARTIAL, FULL],
     judge: [asJudge(PARTIAL), asJudge(FULL)],
   });
-  const result = await runScript(buildFlipScript(config()), { task: TASK }, runs);
+  const result = await runScript(buildFlipScript(config(), TASK), { task: TASK }, runs);
 
   assert.equal(result.status, "passed");
   assert.equal(result.attempts.length, 2);
@@ -102,7 +102,7 @@ test("the judge never sees the instruction, even on the repair round", async () 
     doer: [PARTIAL, PARTIAL, PARTIAL],
     judge: [asJudge(PARTIAL)],
   });
-  await runScript(buildFlipScript(config()), { task: TASK }, runs);
+  await runScript(buildFlipScript(config(), TASK), { task: TASK }, runs);
   for (const call of judgeCalls) {
     assert.ok(!call.task.includes(TASK));
   }
@@ -110,7 +110,7 @@ test("the judge never sees the instruction, even on the repair round", async () 
 
 test("off-task work reruns once, then fails with evidence", async () => {
   const { runs, doerCalls } = harness({ doer: [POEM], judge: [asJudge(POEM)] });
-  const result = await runScript(buildFlipScript(config()), { task: TASK }, runs);
+  const result = await runScript(buildFlipScript(config(), TASK), { task: TASK }, runs);
   assert.equal(result.status, "failed");
   assert.equal(result.failure, "OFF_TASK");
   assert.equal(doerCalls.length, 2, "one original plus one rerun");
@@ -119,7 +119,7 @@ test("off-task work reruns once, then fails with evidence", async () => {
 
 test("an unparseable judge is retried and never blames the worker", async () => {
   const { runs, doerCalls } = harness({ doer: [PARTIAL], judge: ["no json at all"] });
-  const result = await runScript(buildFlipScript(config()), { task: TASK }, runs);
+  const result = await runScript(buildFlipScript(config(), TASK), { task: TASK }, runs);
   assert.equal(result.status, "failed");
   assert.equal(result.failure, "JUDGE_ERROR");
   assert.equal(doerCalls.length, 1, "the worker ran once; the measuring leg was retried");
@@ -129,7 +129,10 @@ test("an unparseable judge is retried and never blames the worker", async () => 
 test("budgets stop the loop instead of spinning", async () => {
   const { runs, doerCalls } = harness({ doer: [PARTIAL], judge: [asJudge(PARTIAL)] });
   const result = await runScript(
-    buildFlipScript(config({ maxAttempts: 10, policy: { maxRepairs: 1, maxReruns: 1, maxJudgeRetries: 0 } })),
+    buildFlipScript(
+      config({ maxAttempts: 10, policy: { maxRepairs: 1, maxReruns: 1, maxJudgeRetries: 0 } }),
+      TASK,
+    ),
     { task: TASK },
     runs,
   );
@@ -150,7 +153,7 @@ test("a refused resume falls back to a fresh child", async () => {
     if (options.resume) throw new Error("run is not resumable");
     return originalRun(key, options);
   };
-  const result = await runScript(buildFlipScript(config()), { task: TASK }, runs);
+  const result = await runScript(buildFlipScript(config(), TASK), { task: TASK }, runs);
   assert.equal(result.status, "passed");
   assert.equal(result.attempts[1].launched, "fresh-after-refused-resume");
   assert.equal(calls, 3);
@@ -158,12 +161,22 @@ test("a refused resume falls back to a fresh child", async () => {
 
 test("the inlined metric agrees with the imported one", async () => {
   const { runs, judgeCalls } = harness({ doer: [FULL], judge: [asJudge(FULL)] });
-  const result = await runScript(buildFlipScript(config({ judge: { ...DEFAULT_CONFIG.judge, k: 1 } })), { task: TASK }, runs);
+  const result = await runScript(buildFlipScript(config({ judge: { ...DEFAULT_CONFIG.judge, k: 1 } }), TASK), { task: TASK }, runs);
   assert.equal(judgeCalls.length, 1);
   assert.equal(result.status, "passed");
   assert.equal(result.verdict.f1, Math.round(f1Score(FULL, TASK).f1 * 1000) / 1000);
 });
 
+test("the task is inlined when the resolver supplies it, because named resources lose args", () => {
+  const script = buildFlipScript(config(), "Do the specific thing.");
+  assert.ok(script.includes('const TASK = "Do the specific thing.";'), "task must be a literal in the script");
+  assert.ok(!script.includes("args.task"), "a named-resource script must not depend on args");
+});
+
+test("a script built without a task still reads args", () => {
+  assert.ok(buildFlipScript(config()).includes("const TASK = args.task;"));
+});
+
 test("the script is valid JavaScript in an async body", () => {
-  assert.doesNotThrow(() => new AsyncFunction("runs", "args", buildFlipScript(config())));
+  assert.doesNotThrow(() => new AsyncFunction("runs", "args", buildFlipScript(config(), TASK)));
 });

@@ -1,9 +1,13 @@
-// Pi extension entry points: register the judge agent and the `flip.gate`
-// workflow resource for the lifetime of a session.
+// Pi extension entry point: register the `flip.gate` workflow resource for the
+// lifetime of a session.
+//
+// The judge agent is NOT registered here. It ships as agents/flip-judge.md and is
+// discovered from this package (`pi.subagents.agents` in package.json), because a
+// runtime-registered agent is filed under this extension's `pi` and is not visible
+// to workflow child launches — the first live run failed with "Unknown agent:
+// flip-judge" for exactly that reason.
 
-import { registerAgent } from "pi-subagents/agents";
 import { registerWorkflowResource } from "pi-subagents/workflow-resources";
-import { FLIP_JUDGE_AGENT, FLIP_JUDGE_NAME } from "./agent.js";
 import { loadConfig, validateConfig } from "./config.js";
 import { buildFlipScript } from "./workflow.js";
 
@@ -22,7 +26,7 @@ export function resolveFlipArgs(args, config) {
   if (task.length > MAX_TASK_CHARS) return { error: `task must be at most ${MAX_TASK_CHARS} characters.` };
   const problems = validateConfig(config);
   if (problems.length > 0) return { error: `flip settings rejected: ${problems.join("; ")}` };
-  return { script: buildFlipScript(config) };
+  return { script: buildFlipScript(config, task) };
 }
 
 export function registerFlip(pi, options = {}) {
@@ -35,8 +39,6 @@ export function registerFlip(pi, options = {}) {
     const cwd = cwdForConfig ?? (ctx && ctx.cwd) ?? process.cwd();
     const config = loadConfig(cwd);
     if (!config.enabled) return;
-
-    disposables.push(registerAgent({ pi, name: FLIP_JUDGE_NAME, definition: FLIP_JUDGE_AGENT }));
 
     const sessionId = ctx.sessionManager.getSessionId();
     disposables.push(

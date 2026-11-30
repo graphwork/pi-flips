@@ -15,4 +15,3 @@ export {
 export { parseJudge, aggregate, classify } from "./verdict.js";
 export { nextAction, buildHint, initialState } from "./policy.js";
 export { DEFAULT_CONFIG, loadConfig, validateConfig } from "./config.js";
-export { FLIP_JUDGE_AGENT, FLIP_JUDGE_NAME } from "./agent.js";

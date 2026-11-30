@@ -122,6 +122,32 @@ Three deliberate deviations, each a fix for something that would otherwise poiso
 2. **Untagged samples** — the reference's fallback keeps the junk sample in the score. A gate must not: unparseable samples are counted in `fallbackRate` and excluded from the mean, so a broken judge shows up as `JUDGE_ERROR` instead of a low score.
 3. **The taxonomy** (`INCOMPLETE` / `SCOPE_CREEP` / `OFF_TASK`) is ours; the paper only uses the scalar. Pass/fail is the paper's signal (F1 at its lower confidence bound); the taxonomy only chooses the repair hint.
 
+## Measured failure modes
+
+From live runs against `glm-5.3-flash` (not from theory):
+
+| task shape | verdict | correct answer? |
+|---|---|---|
+| code change report, complete | `f1 0.72`, pass | yes |
+| code change report, half done | `f1 0.11`, `INCOMPLETE` | no |
+| read-only Q&A, correct three-bullet answer | `f1 0.41`, `INCOMPLETE` | **yes — false negative** |
+| correct answer with meta-commentary about the repo | `f1 0.39`, `SCOPE_CREEP` | **yes — false negative** |
+
+The Q&A case is the important one: ask a child three factual questions about the
+repo and the judge reconstructs *"port metrics.py to JS and add tests"* — because
+that is what a report full of file paths and function names looks like it was
+asked. A terse factual report carries almost no instruction surface for the
+reconstruction to recover, so the score sits around 0.4 no matter how right the
+answer is. **Use the gate on work whose report describes changes**, not on
+questions the report answers.
+
+The second row is the same effect through a different door: a report that carries
+unrequested commentary gets that commentary read back as part of the inferred
+instruction, and with high recall the taxonomy calls it scope creep.
+
+Both are reasons the threshold is per-task-class and why calibrating it is the
+next job rather than a nicety.
+
 ## What is not built yet
 
 - **Threshold calibration.** `flip-calibrate` should derive `threshold` from recorded traces and report the confusion matrix it implies. Until then the number is a guess.

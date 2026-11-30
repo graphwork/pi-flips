@@ -52,7 +52,10 @@ test("resolves a script for a valid task", () => {
   assert.equal(resolved.error, undefined);
   assert.ok(resolved.script.includes("CFG"));
   assert.ok(resolved.script.includes("INFERRED INSTRUCTION"));
-  assert.ok(!resolved.script.includes("args.task ="));
+  // Named resources are resolved before launch and lose their args, so the task
+  // has to be in the resolved script itself.
+  assert.ok(resolved.script.includes('const TASK = "Do the thing.";'));
+  assert.ok(!resolved.script.includes("args.task"));
 });
 
 test("a broken config is rejected before any child launches", () => {

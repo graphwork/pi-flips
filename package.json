@@ -15,7 +15,10 @@
     "src",
     "prompts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "skills",
+    "agents",
+    "vendor"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
@@ -25,7 +28,18 @@
   "pi": {
     "extensions": [
       "./index.js"
-    ]
+    ],
+    "prompts": [
+      "./prompts/flip.md"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "subagents": {
+      "agents": [
+        "./agents"
+      ]
+    }
   },
   "peerDependencies": {
     "pi-subagents": ">=0.87.0"
@@ -43,5 +57,8 @@
     "type": "git",
     "url": "git+https://github.com/graphwork/pi-flips.git"
   },
-  "homepage": "https://github.com/graphwork/pi-flips"
+  "homepage": "https://github.com/graphwork/pi-flips",
+  "keywords": [
+    "pi-package"
+  ]
 }

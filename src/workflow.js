@@ -31,7 +31,13 @@ export function buildPrelude() {
   return SOURCES.map(inlineModule).join("\n\n");
 }
 
-export function buildFlipScript(config) {
+// `task` is optional on purpose. pi-subagents deletes `args` from the launch
+// params after a named resource resolves (`subagent-executor.js`: it destructures
+// `args` away), so a named-resource script never sees `args` at runtime and the
+// task must be inlined here. Scripts run directly with `args` (tests, file-path
+// workflows) still read `args.task`. Supporting both costs one ternary and keeps
+// the two launch paths from diverging.
+export function buildFlipScript(config, task) {
   const runtime = {
     agent: config.agent,
     worktree: config.worktree,
@@ -46,7 +52,7 @@ const USER_TEMPLATE = ${JSON.stringify(FLIP_USER_TEMPLATE)};
 
 ${buildPrelude()}
 
-const TASK = args.task;
+const TASK = ${task === undefined ? "args.task" : JSON.stringify(task)};
 const policyCfg = {
   maxRepairs: CFG.policy.maxRepairs,
   maxReruns: CFG.policy.maxReruns,
