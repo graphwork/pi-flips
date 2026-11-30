@@ -33,6 +33,38 @@ doer (worker, your model)  ──►  k judge legs (response only)  ──►  F
 - **The hint costs nothing to produce.** Bag-of-words F1 decomposes: `uncovered` = instruction tokens the reconstruction never mentions, `extra` = reconstruction tokens the instruction never mentions. Those two lists *are* the repair instruction, in the worker's own words, with no extra model call.
 - **Verdicts never blame the worker for infrastructure.** Unparseable or disagreeing judge output becomes `JUDGE_ERROR` / `UNSTABLE`, which retries the measuring leg or raises `k`.
 
+## Install
+
+Requires Pi 1.6+ and `pi-subagents` (the plugin imports `pi-subagents/agents` and
+`pi-subagents/workflow-resources`).
+
+```bash
+pi install npm:pi-subagents          # if you don't have it
+pi install git:github.com/graphwork/pi-flips
+```
+
+Both land in the Pi package directory (`~/.pi/agent/npm`), so the plugin resolves
+`pi-subagents` as a sibling. To try it once without touching settings:
+
+```bash
+pi -e git:github.com/graphwork/pi-flips
+```
+
+**Local development** — `pi install ./pi-flips` loads the directory in place, so
+the `pi-subagents` peer has to be reachable from it:
+
+```bash
+ln -s ~/.pi/agent/npm/node_modules/pi-subagents ./node_modules/pi-subagents
+pi install ./pi-flips
+```
+
+If the plugin fails to load with `ERR_MODULE_NOT_FOUND: pi-subagents`, that symlink
+is what is missing — the local install cannot see the peer without it.
+
+What registers: the `flip-judge` agent and the `flip.gate` workflow resource, on
+`session_start`, per session. Nothing runs unless you call the workflow. Set
+`"flip": { "enabled": false }` in settings to load the plugin and register nothing.
+
 ## Usage
 
 ```jsonc
@@ -52,6 +84,29 @@ Then delegate through the gate instead of the bare tool:
 ```
 
 The workflow returns `{ status, output, verdict, attempts }`, where `attempts` carries every round: score, reason, action, echo span, uncovered/extra tokens. `status` is `passed`, `failed`, or `error`, and a failure always carries the evidence.
+
+
+### What comes back
+
+```jsonc
+// subagent({ workflow: "flip.gate", args: { task: "…" } })
+{
+  "status": "failed",
+  "failure": "INCOMPLETE",
+  "verdict": { "f1": 0.113, "precision": 0.115, "recall": 0.111, "reason": "INCOMPLETE", "pass": false, "echoSpan": 2 },
+  "attempts": [
+    { "attempt": 1, "launched": "fresh", "verdict": { … }, "action": "repair" },
+    { "attempt": 2, "launched": "resume", "verdict": { … }, "action": "fail" }
+  ]
+}
+```
+
+Those numbers are from a real run: a report that said it replaced the scan with a
+`Map` but skipped the fallback removal and the test scored `f1=0.113` against
+`0.723` for a report that did the whole task. `status: "passed"` — nothing you need
+to read. `status: "failed"` — the verdict tells you whether the work drifted
+(`INCOMPLETE`, `SCOPE_CREEP`, `OFF_TASK`) or the gate itself could not measure
+(`JUDGE_ERROR`, `UNSTABLE`), and `attempts` shows what was already tried.
 
 Defaults: `maxAttempts 4`, `policy.maxRepairs 2`, `maxReruns 1`, `judge.k 3`, `threshold 0.5`. **Calibrate the threshold** — 0.5 is a placeholder, and the right number depends on your task lengths. Nothing in the plugin picks it for you yet.
 
