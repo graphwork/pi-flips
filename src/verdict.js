@@ -149,12 +149,18 @@ function stdev(values) {
   return Math.sqrt(acc / (values.length - 1));
 }
 
+// The pass decision, isolated so the two statistics stay comparable in reports.
+function withinGate(stats, cfg) {
+  if (cfg.statistic === "f1") return stats.lowerBound >= cfg.threshold;
+  return stats.recall >= (cfg.coverageFloor ?? cfg.threshold);
+}
+
 export function classify(stats, cfg) {
   if (stats.fallbackRate > cfg.maxFallbackRate) return "JUDGE_ERROR";
   if (stats.sd > cfg.maxSd) return "UNSTABLE";
   // The pass/fail decision is the paper's signal: F1 against the instruction,
   // taken at its lower confidence bound.
-  if (stats.lowerBound >= cfg.threshold) return "CONFORMS";
+  if (withinGate(stats, cfg)) return "CONFORMS";
   // The taxonomy below only picks the repair. It is relative on purpose: an
   // absolute precision floor would be wrong, because the judge is told to be
   // concise, so a faithful reconstruction of a long instruction always has
@@ -199,9 +205,11 @@ export function aggregate(samples, instruction, cfg) {
     scores: f1s,
   };
   stats.lowerBound = f1s.length === 0 ? 0 : Math.max(0, stats.f1 - 2 * stats.sd);
+  stats.statistic = cfg.statistic === "f1" ? "f1" : "coverage";
+  stats.statisticValue = stats.statistic === "f1" ? stats.lowerBound : stats.recall;
   stats.reason = classify(stats, cfg);
   stats.echoSpan = longestCommonSpan(inferred.join(" "), instruction);
-  stats.pass = stats.reason === "CONFORMS" && stats.lowerBound >= cfg.threshold;
+  stats.pass = stats.reason === "CONFORMS";
   // Repair material comes from the best sample: the reconstruction closest to
   // the instruction is the most informative one about what was left out.
   let bestIndex = 0;

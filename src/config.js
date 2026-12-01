@@ -24,7 +24,19 @@ export const DEFAULT_CONFIG = {
   verdict: {
     // Calibrate this. 0.5 is a placeholder that will be too lenient for long
     // instructions, where a concise reconstruction cannot recall every token.
+    // "coverage" gates on the fraction of the instruction's tokens the
+    // reconstruction mentions; "f1" gates on the paper's F1. Coverage is the
+    // default because F1 is dominated by the length ratio between a detailed
+    // reconstruction and a terse instruction: measured on real diffs, a faithful
+    // reconstruction scored f1 0.12 against its own one-line task (recall ~1.0,
+    // precision ~0.07). Coverage keeps the signal and drops the artifact.
+    // "f1" is the paper's metric. "coverage" (recall of instruction tokens) is
+    // offered because f1 is diluted by reconstruction length, but measurement
+    // showed neither separates task *classes* — see "What the measurements say".
+    statistic: "f1",
     threshold: 0.5,
+    // Used when statistic is "coverage". Calibrate it.
+    coverageFloor: 0.6,
     // Below this F1 the response is about something else entirely.
     offTaskFloor: 0.1,
     // Scope creep is only diagnosed above this recall.

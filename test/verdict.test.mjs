@@ -71,6 +71,7 @@ test("extra work is a diagnostic, and only fails a gate that demands more", () =
   // *means* when the bar is high enough that the bloat dilutes it.
   assert.equal(aggregate([json(bloated)], TASK, cfg).reason, "CONFORMS");
   const strict = aggregate([json(bloated)], TASK, { ...cfg, threshold: 0.9 });
+  assert.equal(aggregate([json(bloated)], TASK, { ...cfg, threshold: 0.6, statistic: "coverage" }).reason, "CONFORMS");
   assert.equal(strict.reason, "SCOPE_CREEP");
   assert.ok(strict.extra.includes("deploy"));
   assert.ok(strict.extra.includes("credentials"));
@@ -102,4 +103,9 @@ test("the threshold and floors are read from config, not hardcoded", () => {
   assert.equal(classify(stats, { ...cfg, threshold: 0.8 }), "SCOPE_CREEP");
   assert.equal(classify(stats, { ...cfg, threshold: 0.8, offTaskFloor: 0.7 }), "OFF_TASK");
   assert.equal(classify({ ...stats, sd: 0.4 }, cfg), "UNSTABLE");
+  // Coverage gates on recall, which is what carries the signal when the
+  // reconstruction is much longer than a terse instruction.
+  const verbose = { f1: 0.12, precision: 0.07, recall: 1.0, sd: 0, fallbackRate: 0, lowerBound: 0.12 };
+  assert.equal(classify(verbose, cfg), "SCOPE_CREEP");
+  assert.equal(classify(verbose, { ...cfg, statistic: "coverage", coverageFloor: 0.8 }), "CONFORMS");
 });

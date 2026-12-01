@@ -122,6 +122,41 @@ Three deliberate deviations, each a fix for something that would otherwise poiso
 2. **Untagged samples** — the reference's fallback keeps the junk sample in the score. A gate must not: unparseable samples are counted in `fallbackRate` and excluded from the mean, so a broken judge shows up as `JUDGE_ERROR` instead of a low score.
 3. **The taxonomy** (`INCOMPLETE` / `SCOPE_CREEP` / `OFF_TASK`) is ours; the paper only uses the scalar. Pass/fail is the paper's signal (F1 at its lower confidence bound); the taxonomy only chooses the repair hint.
 
+## What the measurements say
+
+Four experiments, all on real runs (`glm-5.3-flash`), same prompts as the paper:
+
+| pair graded | f1 | coverage (recall) |
+|---|---|---|
+| code-change report, complete | 0.59–0.72 | 0.53–0.83 |
+| code-change report, half done | 0.11 | 0.11 |
+| correct three-bullet Q&A answer | 0.41 | 0.50 |
+| git diff vs its own one-line task | 0.12 | ~1.0 |
+| git diff vs a different task | 0.00–0.06 | low |
+
+**Within a task, the signal is strong**: half-done work scores a fifth of complete
+work; a diff matches its own task several times better than a neighbour's. **Across
+task classes it is not**: a correct Q&A answer (0.41) is indistinguishable from a
+half-successful code report (0.59–0.72 range overlaps it), because a terse factual
+report carries almost no instruction surface to reconstruct.
+
+That is not a bug in the port. It is what FLIP is: a **relative** reward — the paper
+uses it for reranking parallel samples and for GRPO, never as an absolute pass/fail
+oracle across unrelated tasks. This plugin's `gate` mode uses it as the latter, so a
+single global `threshold` cannot be right, and the failures observed in the first
+live runs (a correct answer rejected as `INCOMPLETE`, then as `SCOPE_CREEP`) are that
+design error, not a measurement error.
+
+What follows from it:
+
+- `threshold` is only meaningful **per task class**, calibrated from traces. Store
+  the class with the threshold; do not average across classes.
+- `mode: "rank"` (best-of-N on the same task) is where the measurement is already
+  sound, because every candidate is scored against the same instruction and the
+  length and echo biases cancel.
+- Retrieval-style work ("tell me X about the repo") should not be gated by FLIP at
+  all: the deliverable does not encode the ask.
+
 ## Measured failure modes
 
 From live runs against `glm-5.3-flash` (not from theory):

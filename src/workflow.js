@@ -85,6 +85,8 @@ function summarize(verdict) {
     recall: round3(verdict.recall),
     sd: round3(verdict.sd),
     lowerBound: round3(verdict.lowerBound),
+    statistic: verdict.statistic,
+    statisticValue: round3(verdict.statisticValue),
     reason: verdict.reason,
     pass: verdict.pass,
     samples: verdict.samples,
