@@ -41,7 +41,10 @@ runner-up" (`margin`) and "is the whole field junk" (`floor`).
 ```
 
 Returns `{ status, output, winner, score, margin, spread, discriminating, candidates, skipped }`.
-`discriminating: false` means every candidate scored the same — the ranking was a
+`margin` is compared against `noise` (twice the judges' mean sample standard
+deviation), so a gap smaller than the measurement's own disagreement is reported as
+`discriminating: false` rather than as a win. `discriminating: false` means every
+candidate scored the same — the ranking was a
 coin flip, and you should not read the winner as better work. `angles` lets each
 candidate get a different approach hint (e.g. `["smallest diff", "tests first"]`)
 while all of them are still graded against the same task text.
@@ -183,6 +186,15 @@ What follows from it:
   length and echo biases cancel.
 - Retrieval-style work ("tell me X about the repo") should not be gated by FLIP at
   all: the deliverable does not encode the ask.
+
+First live `flip.rank` run (3 candidates, 3 judge samples each, one paragraph task):
+`winner 3, score 0.152, margin 0.127, noise 0.083, spread 0.14, discriminating true`.
+Note the absolute score: 0.152. Short task, long answer — the number is small and
+only the *margin* is informative, which is the whole argument for ranking.
+
+`rank.worktree: true` requires a clean git tree; a dirty tree rejects every
+candidate at admission (`no-scoreable-candidates`). Commit, or set
+`rank.worktree: false` for read-only tasks.
 
 ## Measured failure modes
 
