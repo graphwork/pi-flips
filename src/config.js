@@ -51,7 +51,9 @@ export const DEFAULT_CONFIG = {
   // the winner is meaningfully better than the rest.
   rank: {
     candidates: 3,
-    judgeK: 1,
+    // Three samples per candidate so the ranking can tell a real gap from judge
+    // noise; k=1 cannot estimate noise and will over-report discrimination.
+    judgeK: 3,
     worktree: true,
     // Winning score below this means every candidate drifted.
     floor: 0.1,

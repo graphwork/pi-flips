@@ -301,6 +301,11 @@ const runnerUp = ranked.length > 1 ? ranked[1] : null;
 const worst = ranked[ranked.length - 1];
 const spread = round3(best.score - worst.score);
 const margin = runnerUp ? round3(best.score - runnerUp.score) : null;
+// A gap smaller than the judges' own disagreement is not a ranking. Compare the
+// margin against twice the mean sample standard deviation.
+const noise = round3(2 * (ranked.reduce((total, entry) => total + entry.sd, 0) / ranked.length));
+const needed = Math.max(CFG.rank.margin, noise);
+const discriminating = margin === null ? null : margin > needed;
 const passed = best.score >= CFG.rank.floor;
 
 const summary = ranked.map((entry) => ({
@@ -323,7 +328,9 @@ return {
   score: best.score,
   margin,
   spread,
-  discriminating: margin === null ? null : margin > CFG.rank.margin,
+  discriminating,
+  noise,
+  marginNeeded: round3(needed),
   candidates: summary,
   skipped,
 };`;

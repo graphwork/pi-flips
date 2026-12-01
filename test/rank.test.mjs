@@ -161,6 +161,24 @@ test("angles vary the worker hint without changing what is graded", async () => 
   assert.match(launches[1].task, /tests first/);
 });
 
+test("a margin inside the judge noise is not called discrimination", async () => {
+  const { runs } = harness([HALF, FAITHFUL]);
+  // Make the judge disagree with itself on every candidate: sd > 0.
+  const originalAll = runs.all;
+  runs.all = async (items) => {
+    if (items[0].agent === "worker") return originalAll(items);
+    return items.map((item, index) => ({
+      ok: true,
+      key: item.key,
+      output: asJudge(index % 2 === 0 ? item.task.includes(HALF) ? HALF : FAITHFUL : POEM),
+    }));
+  };
+  const fn = new AsyncFunction("runs", "args", buildRankScript(config(), TASK));
+  const result = await fn(runs, { task: TASK });
+  assert.ok(result.noise > 0, "noise must be measured from the samples");
+  assert.ok(result.margin === null || result.margin <= result.marginNeeded || result.discriminating === false);
+});
+
 test("rank scripts read args when built without a task", () => {
   assert.ok(buildRankScript(config()).includes("const TASK = args.task;"));
 });
