@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 import { FLIP_USER_TEMPLATE } from "./prompts.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SOURCES = ["metrics.js", "verdict.js", "policy.js"];
+const GATE_SOURCES = ["metrics.js", "verdict.js", "policy.js"];
+const RANK_SOURCES = ["metrics.js", "verdict.js"];
 
 function inlineModule(fileName) {
   const text = fs.readFileSync(path.join(here, fileName), "utf8");
@@ -27,8 +28,8 @@ function inlineModule(fileName) {
     .join("\n");
 }
 
-export function buildPrelude() {
-  return SOURCES.map(inlineModule).join("\n\n");
+export function buildPrelude(sources = GATE_SOURCES) {
+  return sources.map(inlineModule).join("\n\n");
 }
 
 // `task` is optional on purpose. pi-subagents deletes `args` from the launch
@@ -193,5 +194,137 @@ return {
   failure: "attempts-exhausted",
   output: doer ? doer.output : null,
   attempts: log,
+};`;
+}
+
+// Rank mode: no threshold, no repairs. N candidates on the same task, every one
+// scored against the same instruction, best returned with the spread.
+//
+// Why this is the honest use of FLIP: the absolute score is not comparable across
+// task classes, but it is comparable between candidates for one task, because the
+// length and echo biases are identical for all of them. The only decisions left
+// are "is the winner meaningfully ahead" and "is the whole field junk".
+export function buildRankScript(config, task) {
+  const runtime = {
+    agent: config.agent,
+    rank: config.rank,
+    doer: config.doer,
+    judge: config.judge,
+    verdict: config.verdict,
+  };
+  return `const CFG = ${JSON.stringify(runtime, null, 2)};
+const USER_TEMPLATE = ${JSON.stringify(FLIP_USER_TEMPLATE)};
+
+${buildPrelude(RANK_SOURCES)}
+
+const TASK = ${task === undefined ? "args.task" : JSON.stringify(task)};
+
+function round3(value) {
+  return Math.round(value * 1000) / 1000;
+}
+
+function doerOptions(index) {
+  const angle = CFG.rank.angles && CFG.rank.angles.length > 0
+    ? "\\n\\nApproach note: " + CFG.rank.angles[(index - 1) % CFG.rank.angles.length]
+    : "";
+  const opts = { agent: CFG.agent, task: TASK + angle, worktree: CFG.rank.worktree };
+  if (CFG.doer.model) opts.model = CFG.doer.model;
+  if (CFG.doer.thinking) opts.thinking = CFG.doer.thinking;
+  return { key: "cand-" + index, ...opts };
+}
+
+function judgeOptions(index, sample, response) {
+  const opts = {
+    agent: CFG.judge.agent,
+    task: USER_TEMPLATE.replace("{response}", response || ""),
+    context: "fresh",
+    worktree: false,
+  };
+  if (CFG.judge.model) opts.model = CFG.judge.model;
+  if (CFG.judge.thinking) opts.thinking = CFG.judge.thinking;
+  return { key: "judge-" + index + "." + sample, ...opts };
+}
+
+const launches = [];
+for (let index = 1; index <= CFG.rank.candidates; index += 1) launches.push(doerOptions(index));
+const ran = await runs.all(launches);
+
+const candidates = [];
+const skipped = [];
+for (let index = 0; index < ran.length; index += 1) {
+  const result = ran[index];
+  if (!result || result.ok === false) {
+    skipped.push({ candidate: index + 1, error: (result && result.error) || "candidate failed" });
+    continue;
+  }
+  const items = [];
+  for (let sample = 1; sample <= CFG.rank.judgeK; sample += 1) {
+    items.push(judgeOptions(index + 1, sample, result.output));
+  }
+  const judged = await runs.all(items);
+  const outputs = [];
+  for (const judge of judged) {
+    if (!judge || judge.ok === false) {
+      skipped.push({ candidate: index + 1, error: "judge leg failed" });
+      outputs.length = 0;
+      break;
+    }
+    outputs.push(judge.output || "");
+  }
+  if (outputs.length === 0) continue;
+  const verdict = aggregate(outputs, TASK, CFG.verdict);
+  candidates.push({
+    candidate: index + 1,
+    score: round3(verdict.statisticValue),
+    f1: round3(verdict.f1),
+    precision: round3(verdict.precision),
+    recall: round3(verdict.recall),
+    sd: round3(verdict.sd),
+    reason: verdict.reason,
+    echoSpan: verdict.echoSpan,
+    runId: result.runId,
+    output: result.output,
+  });
+}
+
+if (candidates.length === 0) {
+  return { mode: "rank", status: "error", failure: "no-scoreable-candidates", skipped };
+}
+
+const ranked = candidates.slice().sort((a, b) => {
+  if (b.score !== a.score) return b.score - a.score;
+  if (b.recall !== a.recall) return b.recall - a.recall;
+  return a.candidate - b.candidate;
+});
+const best = ranked[0];
+const runnerUp = ranked.length > 1 ? ranked[1] : null;
+const worst = ranked[ranked.length - 1];
+const spread = round3(best.score - worst.score);
+const margin = runnerUp ? round3(best.score - runnerUp.score) : null;
+const passed = best.score >= CFG.rank.floor;
+
+const summary = ranked.map((entry) => ({
+  candidate: entry.candidate,
+  score: entry.score,
+  f1: entry.f1,
+  recall: entry.recall,
+  precision: entry.precision,
+  reason: entry.reason,
+  echoSpan: entry.echoSpan,
+  runId: entry.runId,
+}));
+
+return {
+  mode: "rank",
+  status: passed ? "passed" : "failed",
+  failure: passed ? undefined : "below-floor",
+  output: best.output,
+  winner: best.candidate,
+  score: best.score,
+  margin,
+  spread,
+  discriminating: margin === null ? null : margin > CFG.rank.margin,
+  candidates: summary,
+  skipped,
 };`;
 }

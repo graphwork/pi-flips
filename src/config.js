@@ -46,6 +46,19 @@ export const DEFAULT_CONFIG = {
     // Fraction of samples whose output could not be parsed at all.
     maxFallbackRate: 0.34,
   },
+  // Rank mode: N candidates on the same task, all scored against the same
+  // instruction, best one returned. No threshold decides pass/fail — only whether
+  // the winner is meaningfully better than the rest.
+  rank: {
+    candidates: 3,
+    judgeK: 1,
+    worktree: true,
+    // Winning score below this means every candidate drifted.
+    floor: 0.1,
+    // Best minus runner-up below this means the ranking is a coin flip.
+    margin: 0,
+    angles: [],
+  },
   policy: {
     maxRepairs: 2,
     maxReruns: 1,
@@ -94,6 +107,8 @@ export function validateConfig(config) {
   if (typeof config.agent !== "string" || config.agent.length === 0) problems.push("agent must be a non-empty string");
   if (!Number.isInteger(config.maxAttempts) || config.maxAttempts < 1) problems.push("maxAttempts must be a positive integer");
   if (!Number.isInteger(config.judge.k) || config.judge.k < 1) problems.push("judge.k must be a positive integer");
+  if (!Number.isInteger(config.rank.candidates) || config.rank.candidates < 2) problems.push("rank.candidates must be at least 2");
+  if (!Number.isInteger(config.rank.judgeK) || config.rank.judgeK < 1) problems.push("rank.judgeK must be a positive integer");
   const threshold = config.verdict && config.verdict.threshold;
   if (typeof threshold !== "number" || threshold < 0 || threshold > 1) problems.push("verdict.threshold must be between 0 and 1");
   return problems;

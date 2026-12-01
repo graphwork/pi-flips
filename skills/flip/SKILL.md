@@ -7,7 +7,20 @@ description: Grade delegated work against the task with FLIP before accepting it
 
 FLIP evaluates a response without a rubric or a reference answer: a judge model is asked to infer **the instruction that would most plausibly have produced this response**, and the inferred instruction is compared to the real one with token F1. Work that followed the task is recoverable from the work; drifted work is not.
 
-This package turns that into a gate: `subagent({ workflow: "flip.gate", args: { task } })`.
+This package exposes two uses, and they are not interchangeable:
+
+| workflow | what it does | use it when |
+|---|---|---|
+| `flip.rank` | N candidates on the same task, all scored against that task, best one returned with the spread | you want the best of several attempts, or a hard or open-ended task with no reference answer |
+| `flip.gate` | doer, judge, pass/repair/fail against a fixed threshold | the task class has a calibrated threshold, i.e. you have measured it |
+
+Prefer `flip.rank`. FLIP's score is comparable between candidates on one task and
+**not** comparable across different tasks, so ranking is where the measurement is
+sound and a threshold is where it is not.
+
+```json
+{ "workflow": "flip.rank", "args": { "task": "<the task, verbatim>" } }
+```
 
 ## When to use it
 

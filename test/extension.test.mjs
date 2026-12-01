@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerFlip, resolveFlipArgs, WORKFLOW_NAME } from "../src/extension.js";
+import { registerFlip, resolveFlipArgs, WORKFLOW_NAME, RANK_WORKFLOW_NAME } from "../src/extension.js";
 import { loadConfig } from "../src/config.js";
 
 function fakePi() {
@@ -64,6 +64,16 @@ test("a broken config is rejected before any child launches", () => {
   assert.match(resolveFlipArgs({ task: "x" }, broken).error, /judge\.k/);
 });
 
-test("workflow name matches the documented resource", () => {
+test("both resources are named as documented", () => {
   assert.equal(WORKFLOW_NAME, "flip.gate");
+  assert.equal(RANK_WORKFLOW_NAME, "flip.rank");
+});
+
+test("rank mode resolves a rank script, gate mode a gate script", () => {
+  const config = loadConfig(process.cwd());
+  const gate = resolveFlipArgs({ task: "Do it." }, config, "gate").script;
+  const rank = resolveFlipArgs({ task: "Do it." }, config, "rank").script;
+  assert.ok(gate.includes("initialState("), "gate script runs the escalation policy");
+  assert.ok(!rank.includes("initialState("), "rank script carries no escalation policy");
+  assert.ok(rank.includes("discriminating"));
 });

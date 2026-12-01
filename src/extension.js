@@ -9,13 +9,14 @@
 
 import { registerWorkflowResource } from "pi-subagents/workflow-resources";
 import { loadConfig, validateConfig } from "./config.js";
-import { buildFlipScript } from "./workflow.js";
+import { buildFlipScript, buildRankScript } from "./workflow.js";
 
 export const WORKFLOW_NAME = "flip.gate";
+export const RANK_WORKFLOW_NAME = "flip.rank";
 
 const MAX_TASK_CHARS = 16_000;
 
-export function resolveFlipArgs(args, config) {
+export function resolveFlipArgs(args, config, mode = "gate") {
   const keys = Object.keys(args ?? {});
   for (const key of keys) {
     if (key !== "task") return { error: `Unsupported arg: ${key}. Only "task" is accepted.` };
@@ -26,7 +27,7 @@ export function resolveFlipArgs(args, config) {
   if (task.length > MAX_TASK_CHARS) return { error: `task must be at most ${MAX_TASK_CHARS} characters.` };
   const problems = validateConfig(config);
   if (problems.length > 0) return { error: `flip settings rejected: ${problems.join("; ")}` };
-  return { script: buildFlipScript(config, task) };
+  return { script: mode === "rank" ? buildRankScript(config, task) : buildFlipScript(config, task) };
 }
 
 export function registerFlip(pi, options = {}) {
@@ -41,18 +42,24 @@ export function registerFlip(pi, options = {}) {
     if (!config.enabled) return;
 
     const sessionId = ctx.sessionManager.getSessionId();
-    disposables.push(
-      registerWorkflowResource({
-        sessionId,
-        definition: {
-          name: WORKFLOW_NAME,
-          version: 1,
-          resolve(args) {
-            return resolveFlipArgs(args, config);
+    const resources = [
+      [WORKFLOW_NAME, "gate"],
+      [RANK_WORKFLOW_NAME, "rank"],
+    ];
+    for (const [name, mode] of resources) {
+      disposables.push(
+        registerWorkflowResource({
+          sessionId,
+          definition: {
+            name,
+            version: 1,
+            resolve(args) {
+              return resolveFlipArgs(args, config, mode);
+            },
           },
-        },
-      }),
-    );
+        }),
+      );
+    }
   });
 
   pi.on("session_shutdown", () => {

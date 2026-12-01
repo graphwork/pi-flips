@@ -19,7 +19,34 @@ Measured on this machine (`glm-5.3-flash`, one task, half-done report):
 
 The leak does not make scores noisy, it makes them *selectively blind*: a partial response scores like a complete one, because the judge reads the missing requirements out of the context instead of inferring them from the work. That is exactly the failure the gate exists to catch, so `flip.js` treats the task text in a judge context as a bug, not a tuning problem. There is no cache trick that gets around it — a prefix cache matches from token 0, and the doer's token 0 sequence contains the task.
 
-## What it does
+## Two modes
+
+| workflow | shape | decides |
+|---|---|---|
+| `flip.rank` | N candidates on one task, all scored against it, best returned | which attempt is better |
+| `flip.gate` | one doer, judge, repair/rerun/fail against a threshold | whether this attempt passes |
+
+**Start with `flip.rank`.** The score is comparable *between candidates on one task*
+and not across tasks (see "What the measurements say"), so ranking is where the
+number means something and a fixed threshold is where it does not. `flip.rank` also
+needs no calibration at all: its only decisions are "is the winner ahead of the
+runner-up" (`margin`) and "is the whole field junk" (`floor`).
+
+```jsonc
+// settings
+"flip": { "rank": { "candidates": 3, "judgeK": 1, "worktree": true, "angles": [] } }
+
+// call
+{ "workflow": "flip.rank", "args": { "task": "<the task, verbatim>" } }
+```
+
+Returns `{ status, output, winner, score, margin, spread, discriminating, candidates, skipped }`.
+`discriminating: false` means every candidate scored the same — the ranking was a
+coin flip, and you should not read the winner as better work. `angles` lets each
+candidate get a different approach hint (e.g. `["smallest diff", "tests first"]`)
+while all of them are still graded against the same task text.
+
+## What it does (gate mode)
 
 ```
 doer (worker, your model)  ──►  k judge legs (response only)  ──►  F1 in code  ──►  policy
